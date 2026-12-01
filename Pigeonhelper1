@@ -1,0 +1,60 @@
+name: Build Fabric 1.21.1 Mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Download Official Fabric 1.21.1 Template
+        run: |
+          curl -L "https://fabricmc.net" -o template.zip
+          unzip -q template.zip
+          mv fabric-example-mod-*/* .
+          rm -rf template.zip fabric-example-mod-*
+
+      - name: Inject Pigeon Bot Mod Code
+        run: |
+          mkdir -p src/main/java/net/fabricmc/example
+          cat << 'EOF' > src/main/java/net/fabricmc/example/ExampleMod.java
+          package net.fabricmc.example;
+
+          import net.fabricmc.api.ModInitializer;
+          import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+          import net.minecraft.server.command.CommandManager;
+          import net.minecraft.text.Text;
+
+          public class ExampleMod implements ModInitializer {
+              @Override
+              public void onInitialize() {
+                  CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+                      dispatcher.register(CommandManager.literal("pigeon")
+                          .executes(context -> {
+                              context.getSource().sendFeedback(() -> Text.literal("Робот-голубь активирован!"), false);
+                              return 1;
+                          })
+                      );
+                  });
+              }
+          }
+          EOF
+
+      - name: Compile JAR
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+
+      - name: Upload Compiled Mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: pigeon-bot-1.21.1
+          path: build/libs/*[!sources].jar
